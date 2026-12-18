@@ -1,6 +1,7 @@
 "use strict";
 
 const CANDIDATES = window.TROM_CANDIDATES;
+const SETS = window.TROM_SETS || [];
 const SLOT_LABELS = { morning: "朝", lunch: "昼", dinner: "夜" };
 const HISTORY_KEY = "trom.history.v1";
 const THEME_KEY = "trom.theme";
@@ -40,6 +41,7 @@ let currentResult = null;
 let rotation = 0;
 let spinning = false;
 let weekOffset = 0;
+let wheelItems = CANDIDATES;
 
 function slotForHour(hour) {
   if (hour >= 5 && hour < 11) return "morning";
@@ -98,7 +100,9 @@ function saveHistory(history) {
 function recordResult(candidate, slot, dateKey) {
   const history = loadHistory();
   history[dateKey] = history[dateKey] || {};
-  history[dateKey][slot] = { id: candidate.id, name: candidate.name };
+  history[dateKey][slot] = candidate.setId
+    ? { id: candidate.id, setId: candidate.setId, name: candidate.name }
+    : { id: candidate.id, name: candidate.name };
   saveHistory(history);
 }
 
@@ -122,15 +126,16 @@ function drawCandidate(slot, dateKey) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function buildWheel() {
+function buildWheel(items = CANDIDATES) {
+  wheelItems = items;
   const cx = 200;
   const cy = 200;
   const r = 196;
-  const step = (Math.PI * 2) / CANDIDATES.length;
-  const fontSize = CANDIDATES.length > 20 ? 12 : 15;
+  const step = (Math.PI * 2) / items.length;
+  const fontSize = items.length > 20 ? 11 : 15;
   const parts = [];
 
-  CANDIDATES.forEach((candidate, i) => {
+  items.forEach((candidate, i) => {
     const start = i * step - Math.PI / 2;
     const end = start + step;
     const x1 = cx + r * Math.cos(start);
@@ -156,10 +161,10 @@ function buildWheel() {
   wheel.innerHTML = parts.join("");
 }
 
-function alignWheel(candidate, extraTurns = 0) {
-  const index = CANDIDATES.findIndex((c) => c.id === candidate.id);
+function alignWheel(candidate, extraTurns = 0, items = wheelItems) {
+  const index = items.findIndex((c) => c.id === candidate.id);
   if (index < 0) return;
-  const step = 360 / CANDIDATES.length;
+  const step = 360 / items.length;
   const target = 360 - (index * step + step / 2);
   const current = ((rotation % 360) + 360) % 360;
   const delta = ((target - current) + 360) % 360;
@@ -175,13 +180,15 @@ function showResult(candidate) {
 
 function syncResultFromHistory() {
   const entry = loadHistory()[effectiveDate()]?.[currentSlot];
+  // 記録した表示名をそのまま出す。主菜だけに戻すとセット部分が消える。
   const candidate = entry
-    ? CANDIDATES.find((c) => c.id === entry.id) || { id: entry.id, name: entry.name }
+    ? { id: entry.id, setId: entry.setId, name: entry.name }
     : null;
   showResult(candidate);
   if (candidate && CANDIDATES.some((c) => c.id === candidate.id)) {
+    buildWheel(CANDIDATES);
     wheel.style.transition = "none";
-    alignWheel(candidate);
+    alignWheel(candidate, 0, CANDIDATES);
     requestAnimationFrame(() => {
       wheel.style.transition = "";
     });
@@ -202,7 +209,20 @@ function setSlot(slot, sync = true) {
 function updateResultUrl(candidate) {
   const url = new URL(window.location.href);
   url.searchParams.set("result", candidate.id);
+  if (candidate.setId) url.searchParams.set("set", candidate.setId);
+  else url.searchParams.delete("set");
   window.history.replaceState(null, "", url);
+}
+
+function allowedSets(candidate) {
+  const group = candidate.setGroup || "either";
+  const pool = SETS.filter((set) => group === "either" ? set.group !== "light" : set.group === group);
+  return pool.length > 0 ? pool : SETS;
+}
+
+function drawSet(candidate) {
+  const choices = allowedSets(candidate);
+  return choices[Math.floor(Math.random() * choices.length)];
 }
 
 function spin() {
@@ -210,20 +230,27 @@ function spin() {
   const slot = currentSlot;
   const dateKey = effectiveDate();
   const candidate = drawCandidate(slot, dateKey);
+  const set = candidate.type === "main" ? drawSet(candidate) : null;
+  const result = set
+    ? { id: candidate.id, setId: set.id, name: `${candidate.name}と${set.name}` }
+    : candidate;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const finish = () => {
+    wheel.style.transition = "";
     spinning = false;
     spinButton.disabled = false;
     spinButton.textContent = "回す";
-    if (slot === currentSlot) showResult(candidate);
-    recordResult(candidate, slot, dateKey);
-    updateResultUrl(candidate);
+    if (slot === currentSlot) showResult(result);
+    recordResult(result, slot, dateKey);
+    updateResultUrl(result);
   };
+
+  buildWheel(CANDIDATES);
 
   if (reduced) {
     wheel.style.transition = "none";
-    alignWheel(candidate);
+    alignWheel(candidate, 0, CANDIDATES);
     requestAnimationFrame(() => {
       wheel.style.transition = "";
     });
@@ -233,15 +260,38 @@ function spin() {
 
   spinning = true;
   spinButton.disabled = true;
-  spinButton.textContent = "回しています";
-  alignWheel(candidate, 4);
-  window.setTimeout(finish, 5250);
+  alignWheel(candidate, 4, CANDIDATES);
+
+  if (!set) {
+    window.setTimeout(finish, 5250);
+    return;
+  }
+
+  // 主菜が出たら、基本セットの残りを決める2段階目を回す。
+  window.setTimeout(() => {
+    if (slot === currentSlot) showResult(candidate);
+    buildWheel(allowedSets(candidate));
+    wheel.style.transition = "none";
+    rotation = 0;
+    wheel.style.transform = "rotate(0deg)";
+    // リセットを描画に反映してから回さないと、2段階目がアニメーションしない。
+    void wheel.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        wheel.style.transition = "transform 5.2s cubic-bezier(0.16, 0.62, 0.12, 1)";
+        alignWheel(set, 3, allowedSets(candidate));
+      });
+    });
+    window.setTimeout(finish, 5300);
+  }, 5250);
 }
 
 async function shareResult() {
   if (!currentResult) return;
   const url = new URL(window.location.href);
   url.searchParams.set("result", currentResult.id);
+  if (currentResult.setId) url.searchParams.set("set", currentResult.setId);
+  else url.searchParams.delete("set");
   const text = `今日の${SLOT_LABELS[currentSlot]}は${currentResult.name}`;
   if (navigator.share) {
     try {
@@ -407,15 +457,21 @@ buildWheel();
 renderThemeToggle();
 setSlot(currentSlot, false);
 
-const resultId = new URL(window.location.href).searchParams.get("result");
+const resultParams = new URL(window.location.href).searchParams;
+const resultId = resultParams.get("result");
 const resultCandidate = CANDIDATES.find((c) => c.id === resultId);
 if (resultCandidate) {
+  const resultSet = resultCandidate.type === "main"
+    ? allowedSets(resultCandidate).find((set) => set.id === resultParams.get("set"))
+    : null;
   wheel.style.transition = "none";
-  alignWheel(resultCandidate);
+  alignWheel(resultCandidate, 0, CANDIDATES);
   requestAnimationFrame(() => {
     wheel.style.transition = "";
   });
-  showResult(resultCandidate);
+  showResult(resultSet
+    ? { id: resultCandidate.id, setId: resultSet.id, name: `${resultCandidate.name}と${resultSet.name}` }
+    : resultCandidate);
 } else {
   syncResultFromHistory();
 }

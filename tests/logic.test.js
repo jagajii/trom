@@ -143,8 +143,49 @@ test("記録はその日最後の結果で上書きされる", () => {
 });
 
 test("結果入りURLを開くとその結果が表示される", () => {
-  const { elements } = loadApp({ href: "https://example.com/trom/?result=onigiri" });
-  assert.equal(elements.result.textContent, "おにぎり");
+  const { elements } = loadApp({ href: "https://example.com/trom/?result=ramen" });
+  assert.equal(elements.result.textContent, "ラーメン");
+});
+
+test("主菜とセットの結果入りURLを開くと組み合わせが表示される", () => {
+  const { elements } = loadApp({
+    href: "https://example.com/trom/?result=karaage&set=rice-miso",
+  });
+  assert.equal(elements.result.textContent, "唐揚げとごはんと味噌汁");
+});
+
+test("サブ単体は候補に入らず、2段階目は全部セット", () => {
+  const { context } = loadApp();
+  const names = context.window.TROM_CANDIDATES.map((c) => c.name);
+  for (const sub of ["サラダ", "スープ", "卵焼き", "パン", "おにぎり"]) {
+    assert.equal(names.includes(sub), false);
+  }
+  for (const set of context.window.TROM_SETS) {
+    assert.equal(set.name.includes("と"), true);
+  }
+});
+
+test("主菜とセットの記録は開き直しても組み合わせのまま表示される", () => {
+  const { context, elements, storage } = loadApp();
+  const today = context.effectiveDate();
+  for (const slot of ["morning", "lunch", "dinner"]) {
+    context.recordResult(
+      { id: "karaage", setId: "rice-miso", name: "唐揚げとごはんと味噌汁" },
+      slot,
+      today
+    );
+  }
+  const history = JSON.parse(storage["trom.history.v1"]);
+  assert.equal(history[today].dinner.setId, "rice-miso");
+  context.syncResultFromHistory();
+  assert.equal(elements.result.textContent, "唐揚げとごはんと味噌汁");
+});
+
+test("主菜に合わないセットの結果入りURLはセットを無視する", () => {
+  const { elements } = loadApp({
+    href: "https://example.com/trom/?result=gratin&set=bread-soup",
+  });
+  assert.equal(elements.result.textContent, "グラタン");
 });
 
 test("候補にない結果入りURLは無視される", () => {
