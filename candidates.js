@@ -1,8 +1,9 @@
 // 基本セットとして考える。
 // type: "complete" はそれだけで食事として成立するもの。
 // type: "main" は主菜。2段階目で基本セットの残りと組み合わせる。
+// type: "genre" はジャンル。2段階目で種類を決める。
 window.TROM_CANDIDATES = [
-  { id: "peperoncino", name: "ペペロンチーノ", type: "complete" },
+  { id: "spaghetti", name: "スパゲッティ", type: "genre" },
   { id: "niku-udon", name: "肉うどん", type: "complete" },
   { id: "miso-meat-rice", name: "味噌汁と肉とごはん", type: "complete" },
   { id: "ramen", name: "ラーメン", type: "complete" },
@@ -36,7 +37,28 @@ window.TROM_CANDIDATES = [
   { id: "somen", name: "そうめん", type: "complete" },
   { id: "hamburger", name: "ハンバーガー", type: "complete" },
   { id: "tofu-hamburg", name: "豆腐ハンバーグ", type: "main", setGroup: "rice" },
+  { id: "teriyaki-chicken", name: "照り焼きチキン", type: "main", setGroup: "rice" },
+  { id: "chicken-steak", name: "チキンステーキ", type: "main", setGroup: "either" },
+  { id: "buri-teriyaki", name: "ぶりの照り焼き", type: "main", setGroup: "rice" },
+  { id: "ebi-chili", name: "エビチリ", type: "main", setGroup: "rice" },
+  { id: "meuniere", name: "白身魚のムニエル", type: "main", setGroup: "either" },
+  { id: "croquette", name: "コロッケ", type: "main", setGroup: "either" },
+  { id: "aji-fry", name: "アジフライ", type: "main", setGroup: "rice" },
 ];
+
+// ジャンルが出たときの2段階目。
+window.TROM_GENRES = {
+  spaghetti: [
+    { id: "peperoncino", name: "ペペロンチーノ" },
+    { id: "napolitan", name: "ナポリタン" },
+    { id: "meat-sauce", name: "ミートソース" },
+    { id: "wafu-spaghetti", name: "和風スパゲッティ" },
+    { id: "carbonara", name: "カルボナーラ" },
+    { id: "pescatora", name: "ペスカトーレ" },
+    { id: "genovese", name: "ジェノベーゼ" },
+    { id: "tuna-spaghetti", name: "ツナスパゲッティ" },
+  ],
+};
 
 // 主菜が出たときの2段階目。単品は入れず、全部セットにする。
 // ごはん・サラダ・汁物と主菜、という基本セットの残りの部分。

@@ -2,6 +2,7 @@
 
 const CANDIDATES = window.TROM_CANDIDATES;
 const SETS = window.TROM_SETS || [];
+const GENRES = window.TROM_GENRES || {};
 const SLOT_LABELS = { morning: "朝", lunch: "昼", dinner: "夜" };
 const HISTORY_KEY = "trom.history.v1";
 const THEME_KEY = "trom.theme";
@@ -225,14 +226,27 @@ function drawSet(candidate) {
   return choices[Math.floor(Math.random() * choices.length)];
 }
 
+function secondStageItems(candidate) {
+  if (candidate.type === "main") return allowedSets(candidate);
+  if (candidate.type === "genre") return GENRES[candidate.id] || [];
+  return [];
+}
+
 function spin() {
   if (spinning) return;
   const slot = currentSlot;
   const dateKey = effectiveDate();
   const candidate = drawCandidate(slot, dateKey);
-  const set = candidate.type === "main" ? drawSet(candidate) : null;
+  const secondItems = secondStageItems(candidate);
+  const set = secondItems.length > 0
+    ? secondItems[Math.floor(Math.random() * secondItems.length)]
+    : null;
   const result = set
-    ? { id: candidate.id, setId: set.id, name: `${candidate.name}と${set.name}` }
+    ? {
+        id: candidate.id,
+        setId: set.id,
+        name: candidate.type === "genre" ? set.name : `${candidate.name}と${set.name}`,
+      }
     : candidate;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -267,10 +281,10 @@ function spin() {
     return;
   }
 
-  // 主菜が出たら、基本セットの残りを決める2段階目を回す。
+  // 主菜やジャンルが出たら、2段階目を回す。
   window.setTimeout(() => {
     if (slot === currentSlot) showResult(candidate);
-    buildWheel(allowedSets(candidate));
+    buildWheel(secondItems);
     wheel.style.transition = "none";
     rotation = 0;
     wheel.style.transform = "rotate(0deg)";
@@ -279,7 +293,7 @@ function spin() {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         wheel.style.transition = "transform 5.2s cubic-bezier(0.16, 0.62, 0.12, 1)";
-        alignWheel(set, 3, allowedSets(candidate));
+        alignWheel(set, 3, secondItems);
       });
     });
     window.setTimeout(finish, 5300);
@@ -470,7 +484,13 @@ if (resultCandidate) {
     wheel.style.transition = "";
   });
   showResult(resultSet
-    ? { id: resultCandidate.id, setId: resultSet.id, name: `${resultCandidate.name}と${resultSet.name}` }
+    ? {
+        id: resultCandidate.id,
+        setId: resultSet.id,
+        name: resultCandidate.type === "genre"
+          ? resultSet.name
+          : `${resultCandidate.name}と${resultSet.name}`,
+      }
     : resultCandidate);
 } else {
   syncResultFromHistory();

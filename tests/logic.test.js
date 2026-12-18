@@ -204,3 +204,14 @@ test("削除確認をEscで閉じても前回の選択が残らない", async ()
   dialog.pressEsc();
   assert.equal(await second, false);
 });
+
+test("スパゲッティはジャンルとして2段階目で種類が決まる", () => {
+  const { context, elements } = loadApp({
+    href: "https://example.com/trom/?result=spaghetti&set=carbonara",
+  });
+  assert.equal(elements.result.textContent, "カルボナーラ");
+  const names = context.window.TROM_CANDIDATES.map((c) => c.name);
+  assert.equal(names.includes("スパゲッティ"), true);
+  assert.equal(names.includes("カルボナーラ"), false);
+  assert.equal(context.window.TROM_GENRES.spaghetti.length, 8);
+});
