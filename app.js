@@ -475,9 +475,8 @@ const resultParams = new URL(window.location.href).searchParams;
 const resultId = resultParams.get("result");
 const resultCandidate = CANDIDATES.find((c) => c.id === resultId);
 if (resultCandidate) {
-  const resultSet = resultCandidate.type === "main"
-    ? allowedSets(resultCandidate).find((set) => set.id === resultParams.get("set"))
-    : null;
+  const resultSet = secondStageItems(resultCandidate)
+    .find((set) => set.id === resultParams.get("set")) || null;
   wheel.style.transition = "none";
   alignWheel(resultCandidate, 0, CANDIDATES);
   requestAnimationFrame(() => {
